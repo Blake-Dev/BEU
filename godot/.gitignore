@@ -1,0 +1,13 @@
+# Godot 4 local cache/import artifacts — regenerated automatically.
+.godot/
+*.translation
+
+# Imported translations (automatically generated from CSV files)
+*.translation
+
+# Mono-specific ignores
+.mono/
+data_*/
+
+# System/tooling
+.DS_Store
