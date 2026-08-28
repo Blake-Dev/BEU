@@ -12,5 +12,7 @@ data_*/
 # System/tooling
 .DS_Store
 
-# Output of scripts/tests/screenshot.gd (dev-only visual check, not an asset)
-/screenshot.png
+# Output of scripts/tests/screenshot.gd and action_screenshot.gd
+# (dev-only visual checks, not assets)
+/screenshot*.png
+/screenshot*.png.import

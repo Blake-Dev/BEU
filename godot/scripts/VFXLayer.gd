@@ -9,12 +9,19 @@ var floaters: Array = []    # {pos, text, color, t, big}
 var bolts: Array = []       # {p1, p2, color, t, life}
 var cracks: Array = []      # {pos, color, t, life, angles}
 
+var impacts: Array = []     # {pos, color, t, life, big, rot}
+var shatters: Array = []    # {pos, color, t, life, rot}
+var counter_pop: Dictionary = {}  # {text, pos, t, life, color}
+
 var block_flash: Dictionary = {}
 var player_hit_flash_t := 0.0
 var element_flash_t := 0.0
 var element_flash_color := Color.WHITE
 
-var _font: Font = ThemeDB.fallback_font
+var _font: Font
+
+func _ready() -> void:
+	_font = Fonts.display
 
 func add_particles(pos: Vector2, color: Color, n: int, spread: float = 90.0, shape: String = "circle") -> void:
 	for i in n:
@@ -63,6 +70,34 @@ func trigger_element_flash(color: Color) -> void:
 	element_flash_t = 0.3
 	element_flash_color = color
 
+## A sharp radiating starburst at the moment of contact — the "chonk" flash
+## every solid hit deserves, not just a particle puff.
+func add_impact_flash(pos: Vector2, color: Color, big: bool = false) -> void:
+	impacts.append({ "pos": pos, "color": color, "t": 0.0, "life": 0.26 if big else 0.16, "big": big, "rot": randf() * TAU })
+
+## A bigger, more graphic shard burst for elemental hits — the "pre-drawn
+## shatter sprite" look, procedural instead of an actual sprite asset.
+func add_shatter_burst(pos: Vector2, color: Color) -> void:
+	shatters.append({ "pos": pos, "color": color, "t": 0.0, "life": 0.5, "rot": randf() * TAU })
+
+## The perfect-counter "big deal" callout: the number stamps in three times
+## with a slight stagger + stack offset, ringed with sparkle twinkles.
+func set_counter_pop(text: String, pos: Vector2, color: Color = Color("#ffcf4d")) -> void:
+	counter_pop = { "text": text, "pos": pos, "t": 0.0, "life": 1.1, "color": color }
+	for i in 18:
+		var a := randf() * TAU
+		var d := 20.0 + randf() * 55.0
+		particles.append({
+			"pos": pos + Vector2(cos(a), sin(a)) * d * 0.25,
+			"vel": Vector2(cos(a), sin(a)) * (25.0 + randf() * 45.0),
+			"life": 0.7 + randf() * 0.4,
+			"age": 0.0,
+			"color": color,
+			"r": 1.6 + randf() * 1.8,
+			"shape": "twinkle",
+			"rot": 0.0,
+		})
+
 func set_block_flash(color: Color, dur: float, perfect: bool) -> void:
 	block_flash = { "color": color, "t": 0.0, "dur": dur, "perfect": perfect }
 
@@ -90,6 +125,21 @@ func tick(delta: float) -> void:
 		cracks[i].t += delta
 		if cracks[i].t > cracks[i].life:
 			cracks.remove_at(i)
+
+	for i in range(impacts.size() - 1, -1, -1):
+		impacts[i].t += delta
+		if impacts[i].t > impacts[i].life:
+			impacts.remove_at(i)
+
+	for i in range(shatters.size() - 1, -1, -1):
+		shatters[i].t += delta
+		if shatters[i].t > shatters[i].life:
+			shatters.remove_at(i)
+
+	if not counter_pop.is_empty():
+		counter_pop.t += delta
+		if counter_pop.t > counter_pop.life:
+			counter_pop = {}
 
 	if not block_flash.is_empty():
 		block_flash.t += delta
@@ -133,6 +183,21 @@ func _draw() -> void:
 		col.a = alpha * 0.5
 		draw_rect(Rect2(-40, -100, 560, 700), col)
 
+	for burst in shatters:
+		var bp: float = burst.t / burst.life
+		var grow: float = minf(1.0, bp / 0.25)
+		var fade: float = 1.0 - clampf((bp - 0.35) / 0.65, 0.0, 1.0)
+		_draw_spike_burst(burst.pos, 12, burst.color, fade * 0.85, 20.0 + grow * 120.0, 10.0, burst.rot)
+		_draw_spike_burst(burst.pos, 12, Color(1, 1, 1, 1), fade * 0.5, 10.0 + grow * 70.0, 5.0, burst.rot + 0.26)
+
+	for impact in impacts:
+		var ip: float = impact.t / impact.life
+		var grow: float = minf(1.0, ip / 0.35)
+		var fade: float = 1.0 - clampf((ip - 0.3) / 0.7, 0.0, 1.0)
+		var n: int = 10 if impact.big else 7
+		var len: float = (16.0 if impact.big else 9.0) * grow
+		_draw_spike_burst(impact.pos, n, impact.color, fade, len, 2.6 if impact.big else 1.8, impact.rot)
+
 	if not block_flash.is_empty():
 		var bfp: float = block_flash.t / block_flash.dur
 		var fade: float = maxf(0.0, 1.0 - bfp)
@@ -175,6 +240,15 @@ func _draw() -> void:
 				draw_colored_polygon(rotated, col)
 			"spark":
 				draw_line(p.pos, p.pos - p.vel * 0.05, col, 1.8)
+			"twinkle":
+				var rr: float = p.r * 2.4
+				var pts := PackedVector2Array([
+					p.pos + Vector2(0, -rr), p.pos + Vector2(rr * 0.22, -rr * 0.22),
+					p.pos + Vector2(rr, 0), p.pos + Vector2(rr * 0.22, rr * 0.22),
+					p.pos + Vector2(0, rr), p.pos + Vector2(-rr * 0.22, rr * 0.22),
+					p.pos + Vector2(-rr, 0), p.pos + Vector2(-rr * 0.22, -rr * 0.22),
+				])
+				draw_colored_polygon(pts, col)
 			_:
 				draw_circle(p.pos, p.r, col)
 
@@ -188,3 +262,40 @@ func _draw() -> void:
 		var text: String = f.text
 		var text_size := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, size)
 		draw_string(_font, draw_pos - Vector2(text_size.x / 2.0, -size * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+	_draw_counter_pop()
+
+func _draw_counter_pop() -> void:
+	if counter_pop.is_empty():
+		return
+	var t: float = counter_pop.t
+	var life: float = counter_pop.life
+	var stamps := [0.0, 0.12, 0.24]
+	var fade: float = 1.0 - clampf((t - (life - 0.35)) / 0.35, 0.0, 1.0)
+	for i in stamps.size():
+		var local_t: float = t - stamps[i]
+		if local_t < 0.0:
+			continue
+		var pop: float = clampf(local_t / 0.14, 0.0, 1.0)
+		var bounce: float = sin(pop * PI * 0.5)
+		var size: float = 22.0 + bounce * 12.0
+		var pos: Vector2 = counter_pop.pos + Vector2(-float(i) * 5.0, -float(i) * 22.0)
+		var col: Color = counter_pop.color
+		col.a = fade
+		var text: String = counter_pop.text
+		var text_size := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, size)
+		draw_string(_font, pos - Vector2(text_size.x / 2.0, -size * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+func _draw_spike_burst(center: Vector2, n: int, color: Color, alpha: float, length: float, width: float, rot_offset: float) -> void:
+	if alpha <= 0.0 or length <= 0.0:
+		return
+	var col := color
+	col.a = alpha
+	for i in n:
+		var ang: float = rot_offset + TAU * i / n
+		var dir := Vector2(cos(ang), sin(ang))
+		var perp := Vector2(-dir.y, dir.x)
+		var base1 := center + perp * width * 0.5
+		var base2 := center - perp * width * 0.5
+		var tip := center + dir * length
+		draw_colored_polygon(PackedVector2Array([base1, tip, base2]), col)

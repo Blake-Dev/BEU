@@ -106,6 +106,7 @@ func _build_world() -> void:
 	enemy.facing = -1
 	world_root.add_child(enemy)
 	enemy.defeated_changed.connect(_on_enemy_defeated_changed)
+	enemy.bounced.connect(_on_enemy_bounced)
 
 	vfx = VFXLayer.new()
 	world_root.add_child(vfx)
@@ -135,9 +136,10 @@ func _layout_world() -> void:
 
 # ------------------------------------------------------------------ BUILD UI
 
-func _make_label(text: String, size: int, color: Color) -> Label:
+func _make_label(text: String, size: int, color: Color, display_font: bool = false) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.add_theme_font_override("font", Fonts.display if display_font else Fonts.body)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
@@ -164,7 +166,7 @@ func _build_ui() -> void:
 	ui.add_child(root)
 
 	# top bar
-	var title := _make_label("COMBO ALLEY", 22, Color("#eef1f7"))
+	var title := _make_label("COMBO ALLEY", 20, Color("#eef1f7"), true)
 	title.position = Vector2(20, 14)
 	root.add_child(title)
 
@@ -229,7 +231,7 @@ func _build_ui() -> void:
 	combo_track.add_theme_constant_override("separation", 6)
 	root.add_child(combo_track)
 
-	center_banner = _make_label("", 30, Color("#ffcf4d"))
+	center_banner = _make_label("", 28, Color("#ffcf4d"), true)
 	center_banner.position = Vector2(90, 240)
 	center_banner.visible = false
 	root.add_child(center_banner)
@@ -246,7 +248,7 @@ func _build_ui() -> void:
 	incoming_panel.position = Vector2(140, 160)
 	incoming_panel.visible = false
 	root.add_child(incoming_panel)
-	var incoming_word := _make_label("BLOCK!", 20, Color("#08101f"))
+	var incoming_word := _make_label("BLOCK!", 20, Color("#08101f"), true)
 	incoming_word.add_theme_stylebox_override("normal", _style_box(Color("#ffcf4d"), 10))
 	incoming_word.position = Vector2(0, 0)
 	incoming_panel.add_child(incoming_word)
@@ -267,6 +269,7 @@ func _build_ui() -> void:
 	btn_block.position = Vector2(20, 560)
 	btn_block.size = Vector2(440, 90)
 	btn_block.add_theme_stylebox_override("normal", _style_box(Color("#2b3242"), 16))
+	btn_block.add_theme_font_override("font", Fonts.display)
 	btn_block.add_theme_font_size_override("font_size", 20)
 	btn_block.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn_block.button_down.connect(_on_block_pressed)
@@ -278,7 +281,8 @@ func _build_ui() -> void:
 	btn_punch.position = Vector2(30, 670)
 	btn_punch.size = Vector2(150, 150)
 	btn_punch.add_theme_stylebox_override("normal", _style_box(Color("#3b7cf6"), 75))
-	btn_punch.add_theme_font_size_override("font_size", 16)
+	btn_punch.add_theme_font_override("font", Fonts.display)
+	btn_punch.add_theme_font_size_override("font_size", 15)
 	btn_punch.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn_punch.button_down.connect(func(): _try_input("punch"))
 	root.add_child(btn_punch)
@@ -288,7 +292,8 @@ func _build_ui() -> void:
 	btn_kick.position = Vector2(300, 670)
 	btn_kick.size = Vector2(150, 150)
 	btn_kick.add_theme_stylebox_override("normal", _style_box(Color("#ff7a29"), 75))
-	btn_kick.add_theme_font_size_override("font_size", 16)
+	btn_kick.add_theme_font_override("font", Fonts.display)
+	btn_kick.add_theme_font_size_override("font_size", 15)
 	btn_kick.mouse_filter = Control.MOUSE_FILTER_STOP
 	btn_kick.button_down.connect(func(): _try_input("kick"))
 	root.add_child(btn_kick)
@@ -370,6 +375,11 @@ func _spawn_enemy() -> void:
 
 func _on_enemy_defeated_changed() -> void:
 	pass # handled inline where damage is applied
+
+func _on_enemy_bounced(kb_x: float) -> void:
+	var pos := Vector2(ENEMY_BASE_X + kb_x, ENEMY_BASE_Y + 30.0)
+	vfx.add_particles(pos, Color(0.56, 0.635, 0.788, 1.0), 9, 90.0)
+	vfx.add_impact_flash(pos, Color(0.75, 0.8, 0.9, 1.0), false)
 
 # ----------------------------------------------------------------- COMBAT
 
@@ -504,6 +514,13 @@ func _apply_hit(kind: String, completed: Dictionary) -> void:
 	var burst_color := floater_color if (element != "" or not completed.is_empty()) else color
 	vfx.add_particles(pos, burst_color, (20 if element != "" else 16) if not completed.is_empty() else (11 if is_weak else 6))
 
+	# Every solid hit gets a sharp white starburst at the point of contact;
+	# elemental hits additionally get a bigger, more graphic shard burst.
+	var impact_color: Color = Constants.ELEMENTS[element].color if element != "" else Color("#eef1f7")
+	vfx.add_impact_flash(pos, impact_color, not completed.is_empty() or is_weak)
+	if element != "":
+		vfx.add_shatter_burst(pos, Constants.ELEMENTS[element].color)
+
 	if not completed.is_empty():
 		_show_banner(completed.name + "!", true, element)
 	if element != "":
@@ -538,10 +555,15 @@ func _resolve_enemy_attack(tier: String) -> void:
 		enemy.impair_col = Color("#9aa3b6")
 		_update_enemy_bar()
 		_show_banner("COUNTER!", true)
-		vfx.add_particles(PLAYER_POS, Color("#3ddc84"), 12)
-		vfx.add_floater(PLAYER_POS + Vector2(0, -10), "-" + str(Constants.COUNTER_DMG), Color("#3ddc84"), false)
+		vfx.add_particles(PLAYER_POS, Color("#3ddc84"), 16)
+		vfx.add_impact_flash(PLAYER_POS + Vector2(0, -10), Color("#ffcf4d"), true)
+		# The "big deal" callout: the number stamps in three times, stacked,
+		# ringed with sparkles — distinct from a normal damage floater.
+		vfx.set_counter_pop("-" + str(Constants.COUNTER_DMG), PLAYER_POS + Vector2(0, -10), Color("#ffcf4d"))
 		vfx.set_block_flash(Color("#ffcf4d"), 0.32, true)
-		_trigger_hit_stop(0.05)
+		_trigger_hit_stop(0.09)
+		_trigger_cam_punch(0.08)
+		shake = maxf(shake, 9.0)
 		_add_coins(5)
 		last_input_time = Time.get_ticks_msec() / 1000.0
 	elif tier == "early":

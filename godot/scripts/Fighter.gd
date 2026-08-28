@@ -141,36 +141,36 @@ func _draw() -> void:
 		draw_arc(Vector2(0, -18), 26.0, -0.5, 0.5, 12, Color(body_color.r, body_color.g, body_color.b, swoosh_alpha), 5.0)
 
 	# torso
-	draw_rect(Rect2(-16, -70, 32, 46), body_dim)
-	draw_rect(Rect2(-16, -70, 32, 46), INK, false, 2.0)
+	_draw_rrect(Rect2(-16, -70, 32, 46), 9.0, body_dim)
+	_draw_rrect_outline(Rect2(-16, -70, 32, 46), 9.0, INK, 2.0)
 
 	# head
 	draw_circle(Vector2(0, -82), 13.0, body_color)
 	_draw_circle_outline(Vector2(0, -82), 13.0, INK, 2.0)
-	draw_rect(Rect2(2, -85, 8, 4), INK)
+	_draw_rrect(Rect2(2, -85, 8, 4), 1.5, INK)
 
 	# standing leg
-	draw_rect(Rect2(-14, -6, 10, 30 + kick_ext * 0.2), body_dim)
-	draw_rect(Rect2(-14, -6, 10, 30 + kick_ext * 0.2), INK, false, 2.0)
-	draw_rect(Rect2(-15, 20 + kick_ext * 0.2, 12, 6), INK)
+	_draw_rrect(Rect2(-14, -6, 10, 30 + kick_ext * 0.2), 3.5, body_dim)
+	_draw_rrect_outline(Rect2(-14, -6, 10, 30 + kick_ext * 0.2), 3.5, INK, 2.0)
+	_draw_rrect(Rect2(-15, 20 + kick_ext * 0.2, 12, 6), 2.5, INK)
 
 	# kicking leg
 	var kick_rot := (-0.9 * (kick_ext / 18.0)) if kick_ext != 0.0 else 0.0
 	draw_set_transform(Vector2(10, -6), kick_rot, Vector2(1, 1))
-	draw_rect(Rect2(0, 0, 10, 32), body_dim)
-	draw_rect(Rect2(0, 0, 10, 32), INK, false, 2.0)
-	draw_rect(Rect2(-1, 26, 12, 6), INK)
+	_draw_rrect(Rect2(0, 0, 10, 32), 3.5, body_dim)
+	_draw_rrect_outline(Rect2(0, 0, 10, 32), 3.5, INK, 2.0)
+	_draw_rrect(Rect2(-1, 26, 12, 6), 2.5, INK)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1, 1))
 
 	# punching arm + fist
-	draw_rect(Rect2(-15, -34, 9 + punch_ext * 0.5, 10), body_dim)
-	draw_rect(Rect2(-15, -34, 9 + punch_ext * 0.5, 10), INK, false, 1.6)
+	_draw_rrect(Rect2(-15, -34, 9 + punch_ext * 0.5, 10), 3.0, body_dim)
+	_draw_rrect_outline(Rect2(-15, -34, 9 + punch_ext * 0.5, 10), 3.0, INK, 1.6)
 	draw_circle(Vector2(-15 + punch_ext * 0.5 + 1, -29), 4.2, body_color)
 	_draw_circle_outline(Vector2(-15 + punch_ext * 0.5 + 1, -29), 4.2, INK, 1.4)
 
 	# guard arm + fist
-	draw_rect(Rect2(6, -34, 9, 10), body_dim)
-	draw_rect(Rect2(6, -34, 9, 10), INK, false, 1.6)
+	_draw_rrect(Rect2(6, -34, 9, 10), 3.0, body_dim)
+	_draw_rrect_outline(Rect2(6, -34, 9, 10), 3.0, INK, 1.6)
 	draw_circle(Vector2(15, -29), 4.0, body_color)
 	_draw_circle_outline(Vector2(15, -29), 4.0, INK, 1.4)
 
@@ -178,11 +178,11 @@ func _draw() -> void:
 		var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 110.0)
 		var tc := telegraph_color
 		tc.a = pulse
-		draw_rect(Rect2(-21, -77, 42, 60), tc, false, 3.0)
+		_draw_rrect_outline(Rect2(-21, -77, 42, 60), 14.0, tc, 3.0)
 
 	if impair_color.a > 0.0:
 		var wobble := sin(Time.get_ticks_msec() / 90.0) * 3.0
-		draw_rect(Rect2(-16 + wobble, -70, 32, 46), impair_color)
+		_draw_rrect(Rect2(-16 + wobble, -70, 32, 46), 9.0, impair_color)
 
 func _draw_ellipse(center: Vector2, rx: float, ry: float, col: Color) -> void:
 	var pts := PackedVector2Array()
@@ -193,3 +193,32 @@ func _draw_ellipse(center: Vector2, rx: float, ry: float, col: Color) -> void:
 
 func _draw_circle_outline(center: Vector2, radius: float, col: Color, width: float) -> void:
 	draw_arc(center, radius, 0.0, TAU, 20, col, width)
+
+## A soft rounded-corner rectangle, matching the canvas roundRect look
+## instead of Godot's default sharp draw_rect corners.
+func _rrect_points(rect: Rect2, radius: float) -> PackedVector2Array:
+	var r: float = minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
+	var pts := PackedVector2Array()
+	var corners := [
+		[Vector2(rect.position.x + rect.size.x - r, rect.position.y + r), -PI / 2.0, 0.0],
+		[Vector2(rect.position.x + rect.size.x - r, rect.position.y + rect.size.y - r), 0.0, PI / 2.0],
+		[Vector2(rect.position.x + r, rect.position.y + rect.size.y - r), PI / 2.0, PI],
+		[Vector2(rect.position.x + r, rect.position.y + r), PI, PI * 1.5],
+	]
+	for c in corners:
+		var center: Vector2 = c[0]
+		var a0: float = c[1]
+		var a1: float = c[2]
+		var segs := 6
+		for i in range(segs + 1):
+			var a: float = lerp(a0, a1, float(i) / float(segs))
+			pts.append(center + Vector2(cos(a), sin(a)) * r)
+	return pts
+
+func _draw_rrect(rect: Rect2, radius: float, col: Color) -> void:
+	draw_colored_polygon(_rrect_points(rect, radius), col)
+
+func _draw_rrect_outline(rect: Rect2, radius: float, col: Color, width: float) -> void:
+	var pts := _rrect_points(rect, radius)
+	pts.append(pts[0])
+	draw_polyline(pts, col, width)

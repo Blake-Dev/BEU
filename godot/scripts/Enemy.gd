@@ -4,6 +4,7 @@ class_name Enemy
 
 signal defeated_changed
 signal hp_changed
+signal bounced(kb_x: float)
 
 var def: Dictionary = {}
 var hp: float = 0.0
@@ -110,7 +111,12 @@ func update_physics(delta: float, shake_ref: Array) -> void:
 			kb_vrot *= 0.6
 			shake_ref[0] = maxf(shake_ref[0], 6.0)
 
-		if kb_y >= 0.0:
+		# The vy > 0 guard matters: a hitstop freeze-frame runs this update
+		# with delta == 0 right at the instant of launch, when kb_y is still
+		# exactly 0. Without it, that stationary moment reads as "landed"
+		# and immediately bounces the fresh launch velocity away — burning
+		# through the whole bounce budget before the enemy ever moves.
+		if kb_y >= 0.0 and kb_vy > 0.0:
 			kb_y = 0.0
 			if absf(kb_vy) > Constants.KB_MIN_BOUNCE_VEL and kb_bounces > 0:
 				kb_vy *= -0.42
@@ -118,7 +124,10 @@ func update_physics(delta: float, shake_ref: Array) -> void:
 				kb_vrot *= 0.5
 				kb_bounces -= 1
 				shake_ref[0] = maxf(shake_ref[0], 5.0)
+				bounced.emit(kb_x)
 			else:
+				if absf(kb_vy) > 20.0:
+					bounced.emit(kb_x)
 				kb_vy = 0.0
 				kb_vx *= kb_friction
 				kb_vrot *= 0.82
