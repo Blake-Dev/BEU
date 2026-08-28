@@ -11,3 +11,6 @@ data_*/
 
 # System/tooling
 .DS_Store
+
+# Output of scripts/tests/screenshot.gd (dev-only visual check, not an asset)
+/screenshot.png
